@@ -100,22 +100,45 @@ def feature_predict():
     count = predict_count(cond, hour)
     print(f"\n▶ {cond['date']} {hour}시 예상 대여량: 약 {count}대")
 
+# ===== 기능 2: 혼잡도 등급 안내 =====
+QUANTILES = bundle["quantiles"]
 
+
+def congestion_level(count):
+    """학습 데이터 대여량 분위수(25/75/90%) 기준 등급"""
+    if count < QUANTILES["q25"]:
+        return "🟢 여유"
+    if count < QUANTILES["q75"]:
+        return "🟡 보통"
+    if count < QUANTILES["q90"]:
+        return "🟠 혼잡"
+    return "🔴 매우 혼잡"
+
+
+def feature_congestion():
+    cond = ask_conditions()
+    hour = ask_hour()
+    count = predict_count(cond, hour)
+    print(f"\n▶ {cond['date']} {hour}시 예상 대여량: 약 {count}대")
+    print(f"▶ 혼잡도 등급: {congestion_level(count)}")
+    print(f"  (기준: 여유 <{QUANTILES['q25']:.0f} / 보통 <{QUANTILES['q75']:.0f}"
+          f" / 혼잡 <{QUANTILES['q90']:.0f} / 그 이상 매우 혼잡)")
 def main():
     print("=== 서울 따릉이 대여량 예측 서비스 ===")
     while True:
         print("\n1. 대여량 예측")
+        print("2. 혼잡도 등급 안내")
         print("0. 종료")
         choice = input("메뉴 선택: ").strip()
         if choice == "1":
             feature_predict()
+        elif choice == "2":
+            feature_congestion()
         elif choice == "0":
             print("이용해주셔서 감사합니다!")
             break
         else:
             print("올바른 메뉴를 선택해주세요.")
 
-
 if __name__ == "__main__":
     main()
-    
