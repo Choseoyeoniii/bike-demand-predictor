@@ -1,0 +1,121 @@
+"""따릉이 대여량 예측 CLI 응용 SW (bike_model.py가 만든 모델을 불러와 사용)"""
+from datetime import date, datetime
+
+import joblib
+import pandas as pd
+
+bundle = joblib.load("bike_model.joblib")
+MODEL = bundle["model"]
+FEATURES = bundle["features"]
+DEFAULTS = bundle["defaults"]
+
+
+def season_of(month):
+    if month in (3, 4, 5):
+        return "Spring"
+    if month in (6, 7, 8):
+        return "Summer"
+    if month in (9, 10, 11):
+        return "Autumn"
+    return "Winter"
+
+
+def ask_float(prompt, default):
+    """숫자 입력. 엔터만 치면 기본값 사용."""
+    while True:
+        s = input(f"{prompt} (엔터=기본값 {default:.1f}): ").strip()
+        if s == "":
+            return default
+        try:
+            return float(s)
+        except ValueError:
+            print("  숫자로 입력해주세요.")
+
+
+def ask_date():
+    while True:
+        s = input("날짜 YYYY-MM-DD (엔터=오늘): ").strip()
+        if s == "":
+            return date.today()
+        try:
+            return datetime.strptime(s, "%Y-%m-%d").date()
+        except ValueError:
+            print("  형식이 틀렸어요. 예: 2026-12-04")
+
+
+def ask_hour():
+    while True:
+        s = input("시간대 0~23: ").strip()
+        if s.isdigit() and 0 <= int(s) <= 23:
+            return int(s)
+        print("  0~23 사이 정수를 입력해주세요.")
+
+
+def ask_conditions():
+    """날씨/날짜 조건을 입력받는다."""
+    print("\n[날씨 조건 입력] 모르면 엔터를 누르면 평균값이 쓰여요.")
+    d = ask_date()
+    cond = {
+        "date": d,
+        "temp": ask_float("기온(°C)", DEFAULTS["temp"]),
+        "humidity": ask_float("습도(%)", DEFAULTS["humidity"]),
+        "wind": ask_float("풍속(m/s)", DEFAULTS["wind"]),
+        "visibility": ask_float("가시거리(10m 단위)", DEFAULTS["visibility"]),
+        "rain": ask_float("강수량(mm)", DEFAULTS["rain"]),
+        "snow": ask_float("적설량(cm)", DEFAULTS["snow"]),
+        "holiday": 1 if input("공휴일인가요? (y/n, 엔터=n): ").strip().lower() == "y" else 0,
+    }
+    return cond
+
+
+def build_row(cond, hour):
+    d = cond["date"]
+    row = {
+        "hour": hour,
+        "temp": cond["temp"],
+        "humidity": cond["humidity"],
+        "wind": cond["wind"],
+        "visibility": cond["visibility"],
+        "solar": DEFAULTS["solar_by_hour"][hour],  # 시간대별 평균 일사량
+        "rain": cond["rain"],
+        "snow": cond["snow"],
+        "holiday": cond["holiday"],
+        "month": d.month,
+        "weekday": d.weekday(),
+        "is_weekend": int(d.weekday() >= 5),
+        "season": season_of(d.month),
+    }
+    return pd.DataFrame([row])[FEATURES]
+
+
+def predict_count(cond, hour):
+    pred = MODEL.predict(build_row(cond, hour))[0]
+    return max(0, round(pred))
+
+
+# ===== 기능 1: 대여량 예측 =====
+def feature_predict():
+    cond = ask_conditions()
+    hour = ask_hour()
+    count = predict_count(cond, hour)
+    print(f"\n▶ {cond['date']} {hour}시 예상 대여량: 약 {count}대")
+
+
+def main():
+    print("=== 서울 따릉이 대여량 예측 서비스 ===")
+    while True:
+        print("\n1. 대여량 예측")
+        print("0. 종료")
+        choice = input("메뉴 선택: ").strip()
+        if choice == "1":
+            feature_predict()
+        elif choice == "0":
+            print("이용해주셔서 감사합니다!")
+            break
+        else:
+            print("올바른 메뉴를 선택해주세요.")
+
+
+if __name__ == "__main__":
+    main()
+    
